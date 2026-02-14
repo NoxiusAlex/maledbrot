@@ -1,0 +1,6 @@
+.envrc
+.cache
+.direnv
+build
+out
+compile_commands.json

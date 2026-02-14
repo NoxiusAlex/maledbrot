@@ -1,0 +1,35 @@
+if(NOT DEFINED INPUT OR NOT DEFINED OUTPUT OR NOT DEFINED VAR)
+  message(FATAL_ERROR "Usage: -DINPUT=... -DOUTPUT=... -DVAR=...")
+endif()
+
+file(READ "${INPUT}" _bin HEX)
+string(LENGTH "${_bin}" _hex_len)
+math(EXPR _byte_len "${_hex_len} / 2")
+
+set(_out "")
+string(APPEND _out "// Auto-generated from: ${INPUT}\n")
+string(APPEND _out "#include <cstddef>\n\n")
+string(APPEND _out "extern \"C\" {\n")
+string(APPEND _out "  extern const unsigned char ${VAR}[] = {\n")
+
+# Печатаем байты по 12 в строке
+set(_i 0)
+while(_i LESS _byte_len)
+  set(_line "    ")
+  set(_j 0)
+  while(_j LESS 12 AND _i LESS _byte_len)
+    math(EXPR _pos "${_i} * 2")
+    string(SUBSTRING "${_bin}" ${_pos} 2 _b)
+    string(APPEND _line "0x${_b}, ")
+    math(EXPR _i "${_i} + 1")
+    math(EXPR _j "${_j} + 1")
+  endwhile()
+  string(APPEND _out "${_line}\n")
+endwhile()
+
+string(APPEND _out "  };\n")
+string(APPEND _out "  extern const unsigned int ${VAR}_size = ${_byte_len}u;\n")
+string(APPEND _out "}\n")
+
+file(WRITE "${OUTPUT}" "${_out}")
+message(STATUS "Embedded ${INPUT} (${_byte_len} bytes) -> ${OUTPUT} as ${VAR}")
