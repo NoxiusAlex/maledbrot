@@ -34,11 +34,6 @@
         python3
         python3Packages.jinja2
       ];
-
-      shellHook = ''
-        echo "OpenGL SPIR-V dev shell ready 🚀"
-        echo "glslangValidator: $(which glslangValidator)"
-      '';
     };
   };
 }
