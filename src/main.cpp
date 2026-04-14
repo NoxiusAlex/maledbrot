@@ -23,10 +23,13 @@ static double g_scrollDelta = 0.0;
 static bool g_mouseDown = false;
 static double g_lastX = 0.0;
 static double g_lastY = 0.0;
+// Параметры "камеры" во фрактале (центр области + масштаб).
 static double g_centerX = -0.74364388703;
 static double g_centerY = 0.13182590421;
 static double g_zoom = 1.0;
+// Количество итераций для алгоритма Мандельброта в шейдере.
 static int g_maxIter = 100;
+// Offscreen-буфер: сначала рисуем в него, затем копируем в окно.
 static GLuint g_fbo = 0;
 static GLuint g_fboTex = 0;
 static int g_fboW = 0;
@@ -60,6 +63,7 @@ static void cursor_pos_callback(GLFWwindow *window, double x, double y) {
   glfwGetFramebufferSize(window, &w, &h);
   if (h <= 0)
     return;
+  // Перевод пиксельного сдвига мыши в сдвиг по координатам фрактала.
   const double scale = g_zoom / (double)h;
   g_centerX -= (double)dx * scale;
   g_centerY += (double)dy * scale;
@@ -70,6 +74,7 @@ static void ensure_render_target(int w, int h) {
     return;
   if (w == g_fboW && h == g_fboH)
     return;
+  // Пересоздаём FBO-текстуру при смене размера рендера.
   g_fboW = w;
   g_fboH = h;
 
@@ -94,8 +99,6 @@ static void ensure_render_target(int w, int h) {
   }
   glBindFramebuffer(GL_FRAMEBUFFER, 0);
 }
-
- 
 
 static void printProgramLog(GLuint program) {
   GLint ok = 0;
@@ -209,9 +212,9 @@ int main() {
     return 1;
   }
 
-
   GLuint program = 0;
   try {
+    // Вершинный и фрагментный шейдеры уже встроены в бинарник как SPIR-V.
     program = createProgramFromEmbeddedSpv();
   } catch (const std::exception &e) {
     std::cerr << e.what() << "\n";
@@ -219,7 +222,7 @@ int main() {
     return 1;
   }
 
-  // Fullscreen quad (2 треугольника)
+  // Fullscreen quad (2 треугольника) - рендерим весь экран одним draw call.
   float vertices[] = {-1.f, -1.f, 1.f, -1.f, 1.f, 1.f, -1.f, 1.f};
   unsigned int indices[] = {0, 1, 2, 2, 3, 0};
 
@@ -244,6 +247,7 @@ int main() {
   constexpr GLint LOC_CENTER = 2;
   constexpr GLint LOC_ZOOM = 3;
   constexpr GLint LOC_MAXITER = 4;
+  // Таймеры для FPS и "быстрого режима" во время взаимодействия.
   double lastTime = glfwGetTime();
   double fpsTime = lastTime;
   int fpsFrames = 0;
@@ -264,6 +268,7 @@ int main() {
     }
 
     bool anyInput = false;
+    // WASD: панорама по плоскости комплексных координат.
     const double panSpeed = 0.8 * g_zoom;
     if (glfwGetKey(window, GLFW_KEY_W) == GLFW_PRESS)
       g_centerY += panSpeed * (double)dt, anyInput = true;
@@ -275,6 +280,7 @@ int main() {
       g_centerX += panSpeed * (double)dt, anyInput = true;
 
     const double zoomSpeed = 1.6;
+    // Q/E + колесо: изменение масштаба.
     if (glfwGetKey(window, GLFW_KEY_Q) == GLFW_PRESS)
       g_zoom *= std::exp(-zoomSpeed * (double)dt), anyInput = true;
     if (glfwGetKey(window, GLFW_KEY_E) == GLFW_PRESS)
@@ -289,6 +295,7 @@ int main() {
     //   g_zoom = 1e-12;
 
     const int iterStep = 2;
+    // Shift/Ctrl: меняем качество/стоимость рендера (число итераций).
     if (glfwGetKey(window, GLFW_KEY_LEFT_SHIFT) == GLFW_PRESS ||
         glfwGetKey(window, GLFW_KEY_RIGHT_SHIFT) == GLFW_PRESS)
       g_maxIter += iterStep, anyInput = true;
@@ -306,6 +313,7 @@ int main() {
       lastInteraction = now;
 
     bool fastMode = (now - lastInteraction) < 0.25;
+    // Пока пользователь двигает сцену, рендерим в 1/2 разрешения для FPS.
     double renderScale = fastMode ? 0.5 : 1.0;
     int rw = (int)std::floor(w * renderScale);
     int rh = (int)std::floor(h * renderScale);
@@ -319,6 +327,8 @@ int main() {
     glClear(GL_COLOR_BUFFER_BIT);
 
     glUseProgram(program);
+
+    // Передаём параметры фрактала в шейдер (uniform locations 0..4).
     glUniform2d(LOC_RES, (double)rw, (double)rh);
     glUniform1d(LOC_TIME, glfwGetTime());
     glUniform2d(LOC_CENTER, g_centerX, g_centerY);
@@ -329,8 +339,8 @@ int main() {
 
     glBindFramebuffer(GL_READ_FRAMEBUFFER, g_fbo);
     glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
-    glBlitFramebuffer(0, 0, rw, rh, 0, 0, w, h, GL_COLOR_BUFFER_BIT,
-                      GL_LINEAR);
+    // Апскейл из offscreen-буфера в размер окна.
+    glBlitFramebuffer(0, 0, rw, rh, 0, 0, w, h, GL_COLOR_BUFFER_BIT, GL_LINEAR);
 
     glfwSwapBuffers(window);
     glfwPollEvents();

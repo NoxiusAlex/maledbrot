@@ -8,6 +8,7 @@
 static bool file_exists(const char *path) { return access(path, F_OK) == 0; }
 
 static std::string exe_dir() {
+  // Получаем путь к текущему исполняемому файлу через /proc и берём его директорию.
   char buf[PATH_MAX] = {};
   ssize_t len = readlink("/proc/self/exe", buf, sizeof(buf) - 1);
   if (len <= 0) {
@@ -22,6 +23,8 @@ static std::string exe_dir() {
 }
 
 int main(int argc, char **argv) {
+  // Если пользователь явно не задал GPU-переменные,
+  // пробуем автоматически выбрать дискретную карту.
   if (std::getenv("__NV_PRIME_RENDER_OFFLOAD") == nullptr &&
       std::getenv("DRI_PRIME") == nullptr) {
     if (file_exists("/proc/driver/nvidia/version")) {
@@ -38,6 +41,7 @@ int main(int argc, char **argv) {
     return 1;
   }
 
+  // Собираем argv для app.bin и передаём все аргументы как есть.
   std::string arg0 = bin;
   char **new_argv = new char *[argc + 1];
   new_argv[0] = const_cast<char *>(arg0.c_str());
@@ -45,6 +49,7 @@ int main(int argc, char **argv) {
     new_argv[i] = argv[i];
   new_argv[argc] = nullptr;
 
+  // Заменяем текущий процесс на app.bin (успех = возврата нет).
   execv(new_argv[0], new_argv);
   std::fprintf(stderr, "execv failed: %s\n", std::strerror(errno));
   return 1;
